@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>رسائل الموقع — لوحة الأدمن</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f4f7f6;color:#263238;font-family:Arial,Tahoma,sans-serif}.wrap{max-width:980px;margin:auto;padding:24px 16px 48px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}.top h1{font-size:24px;margin:0}.card,.item{background:#fff;border:1px solid #e1e8e6;border-radius:12px;padding:18px;margin-bottom:12px}.muted{color:#69777d}.button{border:0;border-radius:7px;padding:10px 14px;font:inherit;background:#1677c8;color:white;cursor:pointer}.button.secondary{background:#68747c}.button:disabled{opacity:.6}.hidden{display:none!important}.msg-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.msg-head h2{font-size:18px;margin:0}.email{direction:ltr;unicode-bidi:embed;color:#1769aa}.body{white-space:pre-wrap;line-height:1.8;margin:14px 0}.status{display:inline-block;background:#fff3d8;color:#805400;border-radius:20px;padding:4px 10px;font-size:13px}.status.read{background:#e8f5eb;color:#146c43}.error{color:#9b2525;background:#fff0f0;padding:12px;border-radius:8px}.empty{text-align:center;padding:24px;color:#65737b}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top"><h1>رسائل الموقع</h1><div><button id="refresh" class="button secondary hidden">تحديث</button> <button id="signOut" class="button secondary hidden">تسجيل الخروج</button></div></header>
+    <section id="loginBox" class="card"><p>تسجيل دخول الأدمن لعرض الرسائل الواردة.</p><button id="googleSignIn" class="button">تسجيل الدخول بحساب Google</button><p class="muted">يُسمح فقط بالحساب الإداري المعتمد في قواعد Firebase.</p></section>
+    <div id="status" class="muted" role="status" aria-live="polite"></div>
+    <section id="messages" aria-live="polite"></section>
+  </main>
+  <script type="module">
+    import { auth, db } from './firebase-config.js';
+    import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+    import { collection, getDocs, query, updateDoc, doc } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+    const ADMIN_EMAIL = '929maxhub@gmail.com';
+    const loginBox = document.getElementById('loginBox');
+    const statusBox = document.getElementById('status');
+    const messagesBox = document.getElementById('messages');
+    const refreshButton = document.getElementById('refresh');
+    const signOutButton = document.getElementById('signOut');
+    const esc = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    document.getElementById('googleSignIn').addEventListener('click', async () => {
+      statusBox.textContent = 'جارٍ فتح تسجيل الدخول…';
+      try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+      catch (error) { statusBox.textContent = 'تعذر تسجيل الدخول: ' + (error.code || 'حاول مرة أخرى'); }
+    });
+    signOutButton.addEventListener('click', () => signOut(auth));
+    refreshButton.addEventListener('click', loadMessages);
+    onAuthStateChanged(auth, async (user) => {
+      messagesBox.replaceChildren();
+      if (!user) {
+        loginBox.classList.remove('hidden'); refreshButton.classList.add('hidden'); signOutButton.classList.add('hidden');
+        statusBox.textContent = '';
+        return;
+      }
+      if ((user.email || '').toLowerCase() !== ADMIN_EMAIL) {
+        await signOut(auth);
+        loginBox.classList.remove('hidden');
+        statusBox.textContent = 'هذا الحساب غير مخوّل لعرض رسائل الموقع.';
+        return;
+      }
+      loginBox.classList.add('hidden'); refreshButton.classList.remove('hidden'); signOutButton.classList.remove('hidden');
+      await loadMessages();
+    });
+    async function loadMessages() {
+      statusBox.textContent = 'جارٍ تحميل الرسائل…';
+      messagesBox.replaceChildren();
+      try {
+        const result = await getDocs(query(collection(db, 'contact_messages')));
+        const rows = result.docs.map(s => ({id:s.id, ...s.data()})).sort((a,b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+        if (!rows.length) {
+          messagesBox.innerHTML = '<div class="card empty">لا توجد رسائل حتى الآن.</div>';
+        } else {
+          for (const item of rows) {
+            const time = item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString('ar') : 'وقت الإرسال غير متاح';
+            const isRead = item.status === 'read';
+            const article = document.createElement('article');
+            article.className = 'item';
+            article.innerHTML = `<div class="msg-head"><div><h2>${esc(item.name)}</h2><a class="email" href="mailto:${encodeURIComponent(item.email || '')}">${esc(item.email)}</a></div><span class="status ${isRead?'read':''}">${isRead?'تمت القراءة':'جديدة'}</span></div><p class="muted">${esc(time)}</p><div class="body">${esc(item.message)}</div>${isRead?'':'<button class="button markRead">تحديد كمقروءة</button>'}`;
+            const mark = article.querySelector('.markRead');
+            if (mark) mark.addEventListener('click', async () => {
+              mark.disabled = true;
+              try { await updateDoc(doc(db, 'contact_messages', item.id), {status:'read'}); await loadMessages(); }
+              catch { mark.disabled = false; statusBox.textContent = 'تعذر تحديث حالة الرسالة.'; }
+            });
+            messagesBox.appendChild(article);
+          }
+        }
+        statusBox.textContent = `عدد الرسائل: ${rows.length}`;
+      } catch (error) {
+        console.error('Message loading failed:', error.code || error.message);
+        statusBox.innerHTML = '<p class="error">تعذر تحميل الرسائل. تأكد من نشر قواعد Firestore والسماح لحساب الأدمن.</p>';
+      }
+    }
+  </script>
+</body>
+</html>

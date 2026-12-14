@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="أرسل ملاحظاتك أو استفسارك إلى إدارة الموقع.">
+  <title>تواصل معنا</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f4f7f6;color:#273238;font-family:Arial,Tahoma,sans-serif;display:grid;place-items:center;padding:20px}.card{width:min(100%,560px);background:#fff;border-radius:16px;padding:28px;box-shadow:0 12px 36px #20304012}h1{margin:0 0 8px;font-size:26px}.intro{color:#65737b;line-height:1.8;margin:0 0 20px}.notice{background:#eef6fb;border-right:4px solid #1677c8;padding:12px 14px;border-radius:8px;line-height:1.7;margin-bottom:20px;font-size:14px}.field{display:block;margin:14px 0;font-weight:700}.field input,.field textarea{display:block;width:100%;margin-top:7px;padding:12px;border:1px solid #cbd5d9;border-radius:8px;font:inherit}.field textarea{min-height:150px;resize:vertical}.field input:focus,.field textarea:focus{outline:2px solid #1677c833;border-color:#1677c8}.consent{display:flex;gap:9px;align-items:flex-start;color:#45545b;font-size:14px;line-height:1.7;margin:18px 0}.consent input{margin-top:5px}.button{width:100%;border:0;border-radius:8px;background:#1677c8;color:#fff;padding:13px;font:700 16px Arial;cursor:pointer}.button:disabled{opacity:.65;cursor:wait}.message{display:none;margin-top:14px;padding:12px;border-radius:8px;line-height:1.6}.message.ok{display:block;color:#146c43;background:#e9f6ee}.message.err{display:block;color:#9b2525;background:#fff0f0}.links{margin-top:18px;text-align:center}.links a{color:#1677c8;text-decoration:none;margin:0 8px}.hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>تواصل معنا</h1>
+    <p class="intro">أرسل ملاحظتك أو استفسارك إلى إدارة الموقع.</p>
+    <div class="notice">عند الإرسال، سيُحفظ اسمك وبريدك الإلكتروني ورسالتك في قاعدة بيانات الموقع ليتمكن الأدمن من قراءتها والرد عليك. لا تكتب كلمات مرور أو معلومات حساسة.</div>
+    <form id="contactForm">
+      <label class="field" for="name">الاسم
+        <input id="name" name="name" type="text" maxlength="80" autocomplete="name" required>
+      </label>
+      <label class="field" for="email">البريد الإلكتروني
+        <input id="email" name="email" type="email" maxlength="254" autocomplete="email" required>
+      </label>
+      <label class="field" for="messageText">الرسالة
+        <textarea id="messageText" name="message" maxlength="3000" required></textarea>
+      </label>
+      <label class="hp" aria-hidden="true">اترك هذا الحقل فارغًا<input id="website" name="website" tabindex="-1" autocomplete="off"></label>
+      <label class="consent"><input id="consent" type="checkbox" required><span>أوافق على إرسال هذه البيانات إلى إدارة الموقع لغرض الرد على رسالتي.</span></label>
+      <button class="button" id="submitButton" type="submit">إرسال الرسالة</button>
+      <div id="result" class="message" role="status" aria-live="polite"></div>
+    </form>
+    <div class="links"><a href="login.html">العودة لتسجيل الدخول</a></div>
+  </main>
+  <script type="module">
+    import { db } from './firebase-config.js';
+    import { addDoc, collection, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+    const form = document.getElementById('contactForm');
+    const button = document.getElementById('submitButton');
+    const result = document.getElementById('result');
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      if (document.getElementById('website').value) return;
+      const name = document.getElementById('name').value.trim();
+      const email = document.getElementById('email').value.trim().toLowerCase();
+      const message = document.getElementById('messageText').value.trim();
+      if (!name || name.length > 80 || !email || email.length > 254 || !message || message.length > 3000) return;
+      button.disabled = true;
+      result.className = 'message';
+      result.textContent = 'جارٍ إرسال رسالتك…';
+      try {
+        await addDoc(collection(db, 'contact_messages'), { name, email, message, createdAt: serverTimestamp() });
+        form.reset();
+        result.className = 'message ok';
+        result.textContent = 'وصلت رسالتك بنجاح. شكرًا لتواصلك.';
+      } catch (error) {
+        console.error('Contact submission failed:', error.code || error.message);
+        result.className = 'message err';
+        result.textContent = 'تعذر إرسال الرسالة الآن. حاول مرة أخرى لاحقًا.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
